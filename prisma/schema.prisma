@@ -1,0 +1,224 @@
+// 3D Printing Marketplace Database Schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User model - can be designer, printer, or buyer (or all)
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String
+  name          String
+  avatar        String?
+  bio           String?
+  location      String?
+  latitude      Float?
+  longitude     Float?
+  isDesigner    Boolean   @default(false)
+  isPrinter     Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  designs       Design[]
+  printers      Printer[]
+  orders        Order[]          @relation("BuyerOrders")
+  printOrders   Order[]          @relation("PrinterOrders")
+  reviews       Review[]
+  cartItems     CartItem[]
+}
+
+// 3D Design model
+model Design {
+  id              String    @id @default(cuid())
+  title           String
+  description     String
+  price           Float
+  digitalPrice    Float?    // Price for digital download only
+  category        String
+  tags            String    // JSON array stored as string
+  modelFile       String    // Path to 3D model file
+  previewImages   String    // JSON array of image paths
+  downloadCount   Int       @default(0)
+  printCount      Int       @default(0)
+  isActive        Boolean   @default(true)
+  allowDigitalSale Boolean  @default(true)
+  allowPrintSale  Boolean   @default(true)
+
+  // Print specifications
+  filamentType    String?   // PLA, ABS, PETG, etc.
+  printTime       Int?      // Estimated print time in minutes
+  weight          Float?    // Weight in grams
+  dimensions      String?   // JSON: {width, height, depth}
+  infillPercent   Int?      // Recommended infill percentage
+  supportsNeeded  Boolean   @default(false)
+
+  designerId      String
+  designer        User      @relation(fields: [designerId], references: [id])
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  orderItems      OrderItem[]
+  reviews         Review[]
+  cartItems       CartItem[]
+}
+
+// Printer model (the physical 3D printer registered by a user)
+model Printer {
+  id                String    @id @default(cuid())
+  name              String
+  model             String    // Printer model name
+  brand             String
+  buildVolume       String    // JSON: {x, y, z} in mm
+  supportedMaterials String   // JSON array: ["PLA", "ABS", "PETG"]
+  isActive          Boolean   @default(true)
+
+  // Location for local printing
+  location          String
+  latitude          Float?
+  longitude         Float?
+  serviceRadius     Float     @default(50) // km
+
+  // Pricing
+  basePrintRate     Float     @default(0.10) // per gram
+  hourlyRate        Float     @default(5.0)  // per hour of print time
+
+  ownerId           String
+  owner             User      @relation(fields: [ownerId], references: [id])
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Relations
+  services          PrinterService[]
+  orders            Order[]
+}
+
+// Additional services offered by printers
+model PrinterService {
+  id          String    @id @default(cuid())
+  printerId   String
+  printer     Printer   @relation(fields: [printerId], references: [id], onDelete: Cascade)
+
+  serviceType String    // "assembly", "painting", "finishing", "custom_color", "shipping"
+  name        String
+  description String?
+  price       Float     // Additional price for this service
+  isActive    Boolean   @default(true)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// Shopping cart items
+model CartItem {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  designId    String
+  design      Design    @relation(fields: [designId], references: [id], onDelete: Cascade)
+
+  quantity    Int       @default(1)
+  orderType   String    // "digital" or "printed"
+  material    String?   // Selected material for printing
+  color       String?   // Selected color
+  services    String?   // JSON array of selected service IDs
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, designId, orderType])
+}
+
+// Order model
+model Order {
+  id              String    @id @default(cuid())
+  orderNumber     String    @unique
+
+  buyerId         String
+  buyer           User      @relation("BuyerOrders", fields: [buyerId], references: [id])
+
+  printerId       String?
+  printer         Printer?  @relation(fields: [printerId], references: [id])
+
+  printerUserId   String?
+  printerUser     User?     @relation("PrinterOrders", fields: [printerUserId], references: [id])
+
+  status          String    @default("pending") // pending, confirmed, printing, quality_check, shipping, delivered, completed
+  orderType       String    // "digital" or "printed"
+
+  // Pricing breakdown
+  subtotal        Float
+  printingCost    Float     @default(0)
+  servicesCost    Float     @default(0)
+  shippingCost    Float     @default(0)
+  totalAmount     Float
+
+  // Shipping details
+  shippingAddress String?
+  shippingMethod  String?
+  trackingNumber  String?
+
+  // Notes
+  buyerNotes      String?
+  printerNotes    String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  completedAt     DateTime?
+
+  // Relations
+  items           OrderItem[]
+}
+
+// Order items
+model OrderItem {
+  id              String    @id @default(cuid())
+  orderId         String
+  order           Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  designId        String
+  design          Design    @relation(fields: [designId], references: [id])
+
+  quantity        Int
+  unitPrice       Float
+  totalPrice      Float
+
+  // Print options (for printed orders)
+  material        String?
+  color           String?
+  infillPercent   Int?
+
+  // Selected services
+  services        String?   // JSON array of service details
+
+  // Digital download
+  downloadUrl     String?
+  downloadCount   Int       @default(0)
+
+  createdAt       DateTime  @default(now())
+}
+
+// Reviews for designs
+model Review {
+  id          String    @id @default(cuid())
+  rating      Int       // 1-5
+  comment     String?
+
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  designId    String
+  design      Design    @relation(fields: [designId], references: [id])
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, designId])
+}
