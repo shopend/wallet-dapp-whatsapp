@@ -15,9 +15,9 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'Print3D Market - 3D Printing Marketplace',
+  title: 'Graphoam - 3D Printed Products Shop',
   description:
-    'Buy and sell 3D printing designs. Connect with local printers for high-quality printed products.',
+    'Shop unique 3D printed products. Art, home decor, gadgets, toys and more. Delivered to your door.',
 }
 
 export default function RootLayout({
